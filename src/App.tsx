@@ -533,7 +533,7 @@ function SmartPickShell() {
         </div>
       )}
 
-      <main className="flex-1">
+      <main className="flex-1 pb-10">
         {route === '/' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-7">
             {/* Horizontal Auto-Flipping Banner Poster Carousel (stays horizontal on mobile & desktop) */}
@@ -673,31 +673,6 @@ function SmartPickShell() {
           </section>
         )}
       </main>
-
-      {/* Affiliate Disclosure Footer */}
-      <footer className="border-t border-[#EFE6DD] bg-white mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B625B]">
-          <p className="text-center sm:text-left">
-            As an affiliate, we may earn a commission from qualifying purchases.
-          </p>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="hover:text-[#1F1F1F] cursor-pointer"
-            >
-              Deals
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/saved')}
-              className="hover:text-[#1F1F1F] cursor-pointer"
-            >
-              Saved
-            </button>
-          </div>
-        </div>
-      </footer>
 
       <FirebaseSetupModal
         isOpen={setupOpen}
