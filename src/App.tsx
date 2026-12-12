@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import { Copy, ExternalLink, PlugZap, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AffiliateShoppingCategoriesBar } from './components/AffiliateShoppingCategoriesBar';
+import { DealDetailPage } from './components/DealDetailPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FirebaseSetupModal } from './components/FirebaseSetupModal';
 import { HeroBannerCarousel } from './components/HeroBannerCarousel';
@@ -13,6 +14,7 @@ import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { SavedPage } from './components/SavedPage';
 import {
   fetchBanners,
+  fetchProductById,
   fetchProducts,
   getFallbackSampleBanners,
   getFallbackSampleProducts,
@@ -28,17 +30,39 @@ import {
   googleProvider,
   isFirebaseConfigured,
 } from './lib/firebase';
-import { getCategoryDisplayName, matchesCategorySlug, type Banner, type Product } from './types/deal';
+import {
+  calculateDiscountPercent,
+  formatBHD,
+  getCategoryDisplayName,
+  matchesCategorySlug,
+  normalizeCategorySlug,
+  type Banner,
+  type Product,
+} from './types/deal';
 
-function parseRouteFromLocation(): AppRoute {
+const DEFAULT_PAGE_TITLE = 'SmartPick — Curated Temu Deals & Daily Savings';
+
+function parseRouteFromLocation(): { route: AppRoute; dealId: string | null } {
   const path = window.location.pathname;
-  if (path === '/saved') return '/saved';
-  if (path === '/admin') return '/admin';
-  return '/';
+  if (path === '/saved') return { route: '/saved', dealId: null };
+  if (path === '/admin') return { route: '/admin', dealId: null };
+  const dealMatch = path.match(/^\/deal\/([^/]+)\/?$/);
+  if (dealMatch) {
+    try {
+      return { route: '/deal', dealId: decodeURIComponent(dealMatch[1]) };
+    } catch {
+      return { route: '/deal', dealId: dealMatch[1] };
+    }
+  }
+  return { route: '/', dealId: null };
 }
 
 function SmartPickShell() {
-  const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
+  const initialLocation = useMemo(() => parseRouteFromLocation(), []);
+  const [route, setRoute] = useState<AppRoute>(initialLocation.route);
+  const [activeDealId, setActiveDealId] = useState<string | null>(initialLocation.dealId);
+  const [directDeal, setDirectDeal] = useState<Product | null>(null);
+  const [loadingDirectDeal, setLoadingDirectDeal] = useState(false);
   const [firebaseRevision, setFirebaseRevision] = useState(0);
   const [setupOpen, setSetupOpen] = useState(false);
 
@@ -68,16 +92,31 @@ function SmartPickShell() {
     }, 3500);
   }, []);
 
-  const navigate = useCallback((next: AppRoute) => {
-    if (window.location.pathname !== next) {
-      window.history.pushState({}, '', next);
+  const navigate = useCallback((next: AppRoute, dealId: string | null = null) => {
+    const resolvedDealId = next === '/deal' ? dealId : null;
+    const targetPath =
+      next === '/deal' && resolvedDealId ? `/deal/${encodeURIComponent(resolvedDealId)}` : next;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
     }
     setRoute(next);
+    setActiveDealId(resolvedDealId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const openDeal = useCallback(
+    (productId: string) => {
+      navigate('/deal', productId);
+    },
+    [navigate],
+  );
+
   useEffect(() => {
-    const onPopState = () => setRoute(parseRouteFromLocation());
+    const onPopState = () => {
+      const parsed = parseRouteFromLocation();
+      setRoute(parsed.route);
+      setActiveDealId(parsed.dealId);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -237,8 +276,114 @@ function SmartPickShell() {
     setProducts((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, clicks: (p.clicks || 0) + 1 } : p)),
     );
+    setDirectDeal((prev) =>
+      prev && prev.id === productId ? { ...prev, clicks: (prev.clicks || 0) + 1 } : prev,
+    );
     void trackProductClick(productId);
   }, []);
+
+  const handleShareProduct = useCallback(
+    async (product: Product) => {
+      const url = `${window.location.origin}/deal/${encodeURIComponent(product.id)}`;
+      const computedDiscount = calculateDiscountPercent(product.original_price, product.offer_price);
+      const discount = computedDiscount > 0 ? computedDiscount : product.discount_percent;
+      const shareText = `${product.title} — ${formatBHD(product.offer_price)}${
+        discount > 0 ? ` (${discount}% OFF)` : ''
+      } on SmartPick`;
+
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: product.title,
+            text: shareText,
+            url,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            return;
+          }
+          // Fall back to copying link below
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Product link copied!');
+      } catch {
+        showToast('Copy the link from the product page.');
+      }
+    },
+    [showToast],
+  );
+
+  // Resolve active deal for /deal/:id (from loaded products or direct Firestore/sample lookup)
+  useEffect(() => {
+    if (route !== '/deal' || !activeDealId) {
+      setDirectDeal(null);
+      setLoadingDirectDeal(false);
+      return;
+    }
+
+    const fromList = products.find((p) => p.id === activeDealId);
+    if (fromList) {
+      setDirectDeal(null);
+      setLoadingDirectDeal(false);
+      return;
+    }
+
+    if (loadingProducts) {
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingDirectDeal(true);
+    fetchProductById(activeDealId)
+      .then((found) => {
+        if (!cancelled) {
+          setDirectDeal(found);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDirectDeal(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDirectDeal(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route, activeDealId, products, loadingProducts]);
+
+  const activeDeal = useMemo(() => {
+    if (route !== '/deal' || !activeDealId) return null;
+    return (
+      products.find((p) => p.id === activeDealId) ??
+      (directDeal && directDeal.id === activeDealId ? directDeal : null)
+    );
+  }, [route, activeDealId, products, directDeal]);
+
+  useEffect(() => {
+    if (route === '/deal' && activeDeal) {
+      document.title = `${activeDeal.title} | SmartPick Bahrain`;
+    } else {
+      document.title = DEFAULT_PAGE_TITLE;
+    }
+  }, [route, activeDeal]);
+
+  const relatedProducts = useMemo(() => {
+    if (!activeDeal) return [];
+    const activeCat = normalizeCategorySlug(activeDeal.category);
+    const others = products.filter((p) => p.id !== activeDeal.id);
+    const sameCat = others.filter((p) => normalizeCategorySlug(p.category) === activeCat);
+    const rest = others.filter((p) => normalizeCategorySlug(p.category) !== activeCat);
+    return [...sameCat, ...rest].slice(0, 4);
+  }, [activeDeal, products]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -434,12 +579,28 @@ function SmartPickShell() {
                       isSaved={savedIds.includes(product.id)}
                       onToggleSave={handleToggleSave}
                       onBuyClick={handleBuyClick}
+                      onShare={handleShareProduct}
+                      onOpenDeal={openDeal}
                     />
                   ))}
                 </div>
               )}
             </section>
           </div>
+        )}
+
+        {route === '/deal' && (
+          <DealDetailPage
+            product={activeDeal}
+            loading={loadingProducts || loadingDirectDeal}
+            relatedProducts={relatedProducts}
+            savedIds={savedIds}
+            onBack={() => navigate('/')}
+            onToggleSave={handleToggleSave}
+            onBuyClick={handleBuyClick}
+            onShareProduct={handleShareProduct}
+            onOpenDeal={openDeal}
+          />
         )}
 
         {route === '/saved' && (
@@ -452,6 +613,8 @@ function SmartPickShell() {
             onBrowseDeals={() => navigate('/')}
             onToggleSave={handleToggleSave}
             onBuyClick={handleBuyClick}
+            onShare={handleShareProduct}
+            onOpenDeal={openDeal}
           />
         )}
 
@@ -461,6 +624,7 @@ function SmartPickShell() {
             banners={banners}
             onRefresh={loadProducts}
             onRefreshBanners={loadBanners}
+            onShareProduct={handleShareProduct}
             firebaseConnected={firebaseConnected}
           />
         )}

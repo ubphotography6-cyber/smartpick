@@ -13,6 +13,8 @@ interface SavedPageProps {
   onBrowseDeals: () => void;
   onToggleSave: (productId: string) => void;
   onBuyClick: (productId: string) => void;
+  onShare: (product: Product) => void;
+  onOpenDeal: (productId: string) => void;
 }
 
 export function SavedPage({
@@ -24,6 +26,8 @@ export function SavedPage({
   onBrowseDeals,
   onToggleSave,
   onBuyClick,
+  onShare,
+  onOpenDeal,
 }: SavedPageProps) {
   const savedProducts = products.filter((p) => savedIds.includes(p.id));
 
@@ -92,6 +96,8 @@ export function SavedPage({
               isSaved={true}
               onToggleSave={onToggleSave}
               onBuyClick={onBuyClick}
+              onShare={onShare}
+              onOpenDeal={onOpenDeal}
             />
           ))}
         </div>

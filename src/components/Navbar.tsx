@@ -1,7 +1,7 @@
 import { Bookmark, LogOut, Search, ShieldCheck, ShoppingBag, User as UserIcon } from 'lucide-react';
 import type { User } from 'firebase/auth';
 
-export type AppRoute = '/' | '/saved' | '/admin';
+export type AppRoute = '/' | '/saved' | '/admin' | '/deal';
 
 interface NavbarProps {
   route: AppRoute;

@@ -82,6 +82,27 @@ export async function fetchProducts(): Promise<{ products: Product[]; fromFirest
   }
 }
 
+export async function fetchProductById(productId: string): Promise<Product | null> {
+  const cleanId = decodeURIComponent(productId).trim();
+  if (!cleanId) return null;
+
+  const sampleMatch = getFallbackSampleProducts().find((p) => p.id === cleanId);
+  const services = getFirebaseServices();
+  if (!services) {
+    return sampleMatch || null;
+  }
+
+  try {
+    const snap = await getDoc(doc(services.db, 'products', cleanId));
+    if (!snap.exists()) {
+      return sampleMatch || null;
+    }
+    return mapDocToProduct(snap.id, snap.data());
+  } catch {
+    return sampleMatch || null;
+  }
+}
+
 export async function seedInitialProductsIfNeeded(force = false): Promise<boolean> {
   const services = getFirebaseServices();
   if (!services) return false;

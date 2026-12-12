@@ -8,6 +8,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
   Upload,
@@ -42,6 +43,7 @@ interface AdminPanelProps {
   banners: Banner[];
   onRefresh: () => Promise<void>;
   onRefreshBanners: () => Promise<void>;
+  onShareProduct: (product: Product) => void;
   firebaseConnected: boolean;
 }
 
@@ -52,6 +54,7 @@ export function AdminPanel({
   banners,
   onRefresh,
   onRefreshBanners,
+  onShareProduct,
   firebaseConnected,
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<'deals' | 'banners'>('deals');
@@ -1041,6 +1044,14 @@ export function AdminPanel({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onShareProduct(item)}
+                      title="Share product link"
+                      className="p-2.5 rounded-xl border border-[#EFE6DD] hover:border-[#FF7A00] text-[#E53E00] min-h-[40px] min-w-[40px] flex items-center justify-center cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" />
+                    </button>
                     <a
                       href={/^https:\/\//i.test(item.temu_link) ? item.temu_link : '#'}
                       target="_blank"

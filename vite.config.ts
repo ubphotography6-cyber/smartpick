@@ -29,6 +29,9 @@ export default defineConfig(() => {
           display: 'standalone',
           start_url: '/',
           scope: '/',
+          launch_handler: {
+            client_mode: ['navigate-existing', 'auto'],
+          },
           icons: [
             {
               src: '/pwa-192x192.png',
