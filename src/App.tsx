@@ -16,10 +16,8 @@ import {
   fetchBanners,
   fetchProductById,
   fetchProducts,
-  getFallbackSampleBanners,
-  getFallbackSampleProducts,
+  purgeLegacyDemoData,
   saveUserSavedProducts,
-  seedInitialProductsIfNeeded,
   syncUserProfile,
   trackProductClick,
 } from './lib/dealsService';
@@ -139,7 +137,7 @@ function SmartPickShell() {
       } else {
         console.warn('Could not load live deals, falling back to preview deals:', msg);
       }
-      setProducts(getFallbackSampleProducts());
+      setProducts([]);
     } finally {
       setLoadingProducts(false);
     }
@@ -150,7 +148,7 @@ function SmartPickShell() {
       const list = await fetchBanners();
       setBanners(list);
     } catch {
-      setBanners(getFallbackSampleBanners());
+      setBanners([]);
     }
   }, []);
 
@@ -175,11 +173,14 @@ function SmartPickShell() {
         try {
           let currentSaved = await syncUserProfile(nextUser);
 
-          // If admin logs in on first run, seed sample deals once
+          // Ensure any legacy demo documents in Firestore are cleaned up once when admin signs in
           if (nextUser.emailVerified && nextUser.email?.toLowerCase() === getAdminEmail()) {
-            const didSeed = await seedInitialProductsIfNeeded(false);
-            if (didSeed) {
+            const cleaned = await purgeLegacyDemoData();
+            if (cleaned.deletedProducts > 0) {
               await loadProducts();
+            }
+            if (cleaned.deletedBanners > 0) {
+              await loadBanners();
             }
           }
 
@@ -208,7 +209,7 @@ function SmartPickShell() {
     });
 
     return () => unsubscribe();
-  }, [firebaseRevision, loadProducts, showToast]);
+  }, [firebaseRevision, loadProducts, loadBanners, showToast]);
 
   // Redirect verified non-admin users away from /admin
   useEffect(() => {
@@ -537,9 +538,7 @@ function SmartPickShell() {
         {route === '/' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-7">
             {/* Horizontal Auto-Flipping Banner Poster Carousel (stays horizontal on mobile & desktop) */}
-            <HeroBannerCarousel
-              banners={banners.length > 0 ? banners : getFallbackSampleBanners()}
-            />
+            <HeroBannerCarousel banners={banners} />
 
             <section id="deals-grid" className="scroll-mt-32 space-y-5">
               {/* Mobile Search */}
@@ -558,6 +557,13 @@ function SmartPickShell() {
               {/* Product Grid (Strictly 2 columns on mobile, 3-4 on tablet/desktop) */}
               {loadingProducts ? (
                 <ProductSkeletonGrid count={4} />
+              ) : products.length === 0 ? (
+                <div className="bg-white rounded-[16px] border border-[#EFE6DD] p-10 text-center space-y-2">
+                  <p className="font-display text-lg font-bold text-[#1F1F1F]">No deals live yet</p>
+                  <p className="text-sm text-[#6B625B]">
+                    New Bahrain deals will appear here as soon as they are published.
+                  </p>
+                </div>
               ) : filteredProducts.length === 0 ? (
                 <div className="bg-white rounded-[16px] border border-[#EFE6DD] p-10 text-center space-y-3">
                   <p className="font-display text-lg font-bold text-[#1F1F1F]">No matching deals</p>

@@ -20,8 +20,6 @@ import {
   deleteBanner,
   deleteProduct,
   destroyCloudinaryImage,
-  seedDefaultBanners,
-  seedInitialProductsIfNeeded,
   updateBanner,
   updateProduct,
   uploadProductImageFile,
@@ -73,7 +71,6 @@ export function AdminPanel({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadSummary, setImageUploadSummary] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -87,7 +84,6 @@ export function AdminPanel({
   const [uploadingBannerImg, setUploadingBannerImg] = useState(false);
   const [bannerUploadSummary, setBannerUploadSummary] = useState('');
   const [bannerSubmitting, setBannerSubmitting] = useState(false);
-  const [bannerSeeding, setBannerSeeding] = useState(false);
   const [bannerStatus, setBannerStatus] = useState('');
   const [bannerError, setBannerError] = useState('');
 
@@ -283,20 +279,6 @@ export function AdminPanel({
     }
   }
 
-  async function handleSeedSamples() {
-    setSeeding(true);
-    setFormError('');
-    try {
-      await seedInitialProductsIfNeeded(true);
-      setStatusMessage('3 sample deals added.');
-      await onRefresh();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not add sample deals.');
-    } finally {
-      setSeeding(false);
-    }
-  }
-
   function resetBannerForm() {
     setEditingBannerId(null);
     setBannerImage('');
@@ -417,20 +399,6 @@ export function AdminPanel({
     }
   }
 
-  async function handleSeedDefaultBanners() {
-    setBannerSeeding(true);
-    setBannerError('');
-    try {
-      await seedDefaultBanners();
-      setBannerStatus('2 default horizontal posters added.');
-      await onRefreshBanners();
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Could not add default posters.');
-    } finally {
-      setBannerSeeding(false);
-    }
-  }
-
   function fieldHighlightClass(key: string) {
     return autoFilledFields[key]
       ? 'border-[#FF7A00] ring-2 ring-[#FF7A00]/25 bg-[#FFF9F4]'
@@ -472,30 +440,6 @@ export function AdminPanel({
               Banner Posters ({banners.length})
             </button>
           </div>
-
-          {activeTab === 'deals' && products.length === 0 && firebaseConnected && (
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={handleSeedSamples}
-              className="px-4 py-2.5 rounded-xl bg-white border border-[#E5DDD5] hover:border-[#FF7A00] text-sm font-semibold text-[#1F1F1F] inline-flex items-center gap-2 cursor-pointer min-h-[44px]"
-            >
-              {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              Seed 3 Sample Deals
-            </button>
-          )}
-
-          {activeTab === 'banners' && banners.length === 0 && firebaseConnected && (
-            <button
-              type="button"
-              disabled={bannerSeeding}
-              onClick={handleSeedDefaultBanners}
-              className="px-4 py-2.5 rounded-xl bg-white border border-[#E5DDD5] hover:border-[#FF7A00] text-sm font-semibold text-[#1F1F1F] inline-flex items-center gap-2 cursor-pointer min-h-[44px]"
-            >
-              {bannerSeeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
-              Seed Default Posters
-            </button>
-          )}
         </div>
       </div>
 
@@ -689,7 +633,7 @@ export function AdminPanel({
               <div className="p-10 text-center space-y-3">
                 <ImagePlus className="w-8 h-8 text-[#9E8B7E] mx-auto" />
                 <p className="text-sm text-[#6B625B]">
-                  No custom posters added yet (home page currently shows default preview posters). Add one on the left!
+                  No banner posters added yet. Add your first promotional poster on the left.
                 </p>
               </div>
             ) : (

@@ -12,10 +12,8 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { SAMPLE_BANNERS, SAMPLE_PRODUCTS } from '../data/sampleProducts';
 import {
   getCloudinaryConfig,
   getFirebaseServices,
@@ -57,16 +55,22 @@ function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
   };
 }
 
-export function getFallbackSampleProducts(): Product[] {
-  const now = new Date().toISOString();
-  return SAMPLE_PRODUCTS.map((item) => ({ ...item, created_at: now }));
-}
+const LEGACY_DEMO_PRODUCT_IDS = [
+  'sample_earbuds_anc',
+  'sample_desk_lamp_led',
+  'sample_milk_frother',
+] as const;
+
+const LEGACY_DEMO_BANNER_IDS = ['sample_banner_1', 'sample_banner_2'] as const;
+
+const LEGACY_DEMO_PRODUCT_ID_SET = new Set<string>(LEGACY_DEMO_PRODUCT_IDS);
+const LEGACY_DEMO_BANNER_ID_SET = new Set<string>(LEGACY_DEMO_BANNER_IDS);
 
 export async function fetchProducts(): Promise<{ products: Product[]; fromFirestore: boolean }> {
   const services = getFirebaseServices();
   if (!services) {
     return {
-      products: getFallbackSampleProducts(),
+      products: [],
       fromFirestore: false,
     };
   }
@@ -75,7 +79,9 @@ export async function fetchProducts(): Promise<{ products: Product[]; fromFirest
   try {
     const q = query(collection(services.db, path), orderBy('created_at', 'desc'), limit(80));
     const snapshot = await getDocs(q);
-    const items: Product[] = snapshot.docs.map((d) => mapDocToProduct(d.id, d.data()));
+    const items: Product[] = snapshot.docs
+      .filter((d) => !LEGACY_DEMO_PRODUCT_ID_SET.has(d.id))
+      .map((d) => mapDocToProduct(d.id, d.data()));
     return { products: items, fromFirestore: true };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
@@ -84,67 +90,58 @@ export async function fetchProducts(): Promise<{ products: Product[]; fromFirest
 
 export async function fetchProductById(productId: string): Promise<Product | null> {
   const cleanId = decodeURIComponent(productId).trim();
-  if (!cleanId) return null;
+  if (!cleanId || LEGACY_DEMO_PRODUCT_ID_SET.has(cleanId)) return null;
 
-  const sampleMatch = getFallbackSampleProducts().find((p) => p.id === cleanId);
   const services = getFirebaseServices();
   if (!services) {
-    return sampleMatch || null;
+    return null;
   }
 
   try {
     const snap = await getDoc(doc(services.db, 'products', cleanId));
     if (!snap.exists()) {
-      return sampleMatch || null;
+      return null;
     }
     return mapDocToProduct(snap.id, snap.data());
   } catch {
-    return sampleMatch || null;
+    return null;
   }
 }
 
-export async function seedInitialProductsIfNeeded(force = false): Promise<boolean> {
+export async function purgeLegacyDemoData(): Promise<{ deletedProducts: number; deletedBanners: number }> {
   const services = getFirebaseServices();
-  if (!services) return false;
+  if (!services) return { deletedProducts: 0, deletedBanners: 0 };
 
-  const metaRef = doc(services.db, 'app_meta', 'seed');
-  try {
-    if (!force) {
-      const metaSnap = await getDoc(metaRef);
-      if (metaSnap.exists() && metaSnap.data()?.seeded === true) {
-        return false;
+  let deletedProducts = 0;
+  let deletedBanners = 0;
+
+  for (const id of LEGACY_DEMO_PRODUCT_IDS) {
+    try {
+      const refDoc = doc(services.db, 'products', id);
+      const snap = await getDoc(refDoc);
+      if (snap.exists()) {
+        await deleteDoc(refDoc);
+        deletedProducts += 1;
       }
+    } catch {
+      // ignore if already removed or unavailable
     }
-  } catch {
-    // proceed carefully only if admin
   }
 
-  try {
-    const batch = writeBatch(services.db);
-    for (const sample of SAMPLE_PRODUCTS) {
-      const productRef = doc(services.db, 'products', sample.id);
-      batch.set(productRef, {
-        title: sample.title,
-        image: sample.image,
-        original_price: sample.original_price,
-        offer_price: sample.offer_price,
-        discount_percent: calculateDiscountPercent(sample.original_price, sample.offer_price),
-        temu_link: sample.temu_link,
-        category: sample.category || 'Lifestyle',
-        description: sample.description || '',
-        clicks: 0,
-        created_at: serverTimestamp(),
-      });
+  for (const id of LEGACY_DEMO_BANNER_IDS) {
+    try {
+      const refDoc = doc(services.db, 'banners', id);
+      const snap = await getDoc(refDoc);
+      if (snap.exists()) {
+        await deleteDoc(refDoc);
+        deletedBanners += 1;
+      }
+    } catch {
+      // ignore if already removed or unavailable
     }
-    batch.set(metaRef, {
-      seeded: true,
-      seeded_at: serverTimestamp(),
-    });
-    await batch.commit();
-    return true;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, 'products');
   }
+
+  return { deletedProducts, deletedBanners };
 }
 
 export async function syncUserProfile(user: User): Promise<string[]> {
@@ -478,11 +475,6 @@ export async function autoFillFromTemuLink(url: string): Promise<AutoFillResult>
   };
 }
 
-export function getFallbackSampleBanners(): Banner[] {
-  const now = new Date().toISOString();
-  return SAMPLE_BANNERS.map((b) => ({ ...b, created_at: now }));
-}
-
 function mapDocToBanner(id: string, data: Record<string, unknown>): Banner {
   const createdRaw = data.created_at;
   let createdAt = new Date().toISOString();
@@ -506,14 +498,16 @@ function mapDocToBanner(id: string, data: Record<string, unknown>): Banner {
 export async function fetchBanners(): Promise<Banner[]> {
   const services = getFirebaseServices();
   if (!services) {
-    return getFallbackSampleBanners();
+    return [];
   }
 
   const path = 'banners';
   try {
     const q = query(collection(services.db, path), orderBy('order', 'asc'), limit(30));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => mapDocToBanner(d.id, d.data()));
+    return snapshot.docs
+      .filter((d) => !LEGACY_DEMO_BANNER_ID_SET.has(d.id))
+      .map((d) => mapDocToBanner(d.id, d.data()));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -591,27 +585,4 @@ export async function deleteBanner(
     return await destroyCloudinaryImage(imageUrl);
   }
   return { deleted: false, skipped: true };
-}
-
-export async function seedDefaultBanners(): Promise<void> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error('Firebase is not connected yet.');
-
-  try {
-    const batch = writeBatch(services.db);
-    for (const banner of SAMPLE_BANNERS) {
-      const refDoc = doc(services.db, 'banners', banner.id);
-      batch.set(refDoc, {
-        image: banner.image,
-        title: banner.title || '',
-        subtitle: banner.subtitle || '',
-        link_url: banner.link_url || '',
-        order: banner.order,
-        created_at: serverTimestamp(),
-      });
-    }
-    await batch.commit();
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, 'banners');
-  }
 }
