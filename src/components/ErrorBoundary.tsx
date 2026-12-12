@@ -21,7 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
     try {
       const parsed = JSON.parse(error.message) as { error?: string; operationType?: string; path?: string };
       if (parsed?.error) {
-        readable = `Database operation (${parsed.operationType || 'unknown'} on ${parsed.path || 'unknown'}) failed: ${parsed.error}`;
+        readable = 'Unable to load this content right now. Please refresh and try again.';
       }
     } catch {
       // keep plain message

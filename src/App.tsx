@@ -137,13 +137,13 @@ function SmartPickShell() {
         setFirestoreOfflineError(true);
         setRulesPermissionError(false);
       } else {
-        showToast('Could not reach Firestore. Showing preview deals.');
+        console.warn('Could not load live deals, falling back to preview deals:', msg);
       }
       setProducts(getFallbackSampleProducts());
     } finally {
       setLoadingProducts(false);
     }
-  }, [showToast]);
+  }, []);
 
   const loadBanners = useCallback(async () => {
     try {
@@ -210,17 +210,21 @@ function SmartPickShell() {
     return () => unsubscribe();
   }, [firebaseRevision, loadProducts, showToast]);
 
-  // Redirect non-admin visitors away from /admin
+  // Redirect verified non-admin users away from /admin
   useEffect(() => {
-    if (authReady && route === '/admin' && !isAdmin) {
+    if (authReady && route === '/admin' && firebaseConnected && user && !isAdmin) {
       navigate('/');
     }
-  }, [authReady, route, isAdmin, navigate]);
+  }, [authReady, route, firebaseConnected, user, isAdmin, navigate]);
 
   const handleGoogleSignIn = useCallback(async () => {
     const services = getFirebaseServices();
     if (!services) {
-      setSetupOpen(true);
+      if (route === '/admin') {
+        setSetupOpen(true);
+      } else {
+        showToast('Sign-in is currently unavailable. Please try again later.');
+      }
       return;
     }
     try {
@@ -228,10 +232,10 @@ function SmartPickShell() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
       if (!msg.includes('popup-closed-by-user')) {
-        showToast('Could not complete Google Sign-In. Check authorized domains.');
+        showToast('Could not complete Google Sign-In. Please try again.');
       }
     }
-  }, [showToast]);
+  }, [route, showToast]);
 
   const handleSignOut = useCallback(async () => {
     const services = getFirebaseServices();
@@ -245,7 +249,7 @@ function SmartPickShell() {
     async (productId: string) => {
       const services = getFirebaseServices();
       if (!services) {
-        setSetupOpen(true);
+        showToast('Saving deals is currently unavailable. Please try again later.');
         return;
       }
 
@@ -265,8 +269,9 @@ function SmartPickShell() {
         await saveUserSavedProducts(user.uid, nextSaved);
         showToast(alreadySaved ? 'Removed from Saved.' : 'Saved to your wishlist.');
       } catch (err) {
+        console.error('Failed to save wishlist:', err);
         setSavedIds(savedIds);
-        showToast(err instanceof Error ? err.message : 'Could not update saved list.');
+        showToast('Could not update saved list. Please try again.');
       }
     },
     [user, savedIds, handleGoogleSignIn, showToast],
@@ -420,14 +425,14 @@ function SmartPickShell() {
         />
       )}
 
-      {/* Friendly non-sticky banner if Firebase is not connected yet */}
-      {!firebaseConnected && (
+      {/* Admin-only Firebase / Firestore diagnostics (never shown to regular users) */}
+      {isAdmin && !firebaseConnected && (
         <div className="bg-[#FFF1EB] border-b border-[#FFD7C2]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2 text-[#7C2D12]">
               <PlugZap className="w-4 h-4 text-[#E53E00] shrink-0" />
               <span>
-                <strong>Firebase not connected</strong> — previewing sample deals. Connect your Firebase project to enable Google Sign-In and Admin publishing.
+                <strong>Admin Notice:</strong> Firebase not connected — connect your Firebase project to publish live deals.
               </span>
             </div>
             <button
@@ -441,8 +446,7 @@ function SmartPickShell() {
         </div>
       )}
 
-      {/* Actionable banner if Firestore database is offline or not yet created */}
-      {firebaseConnected && firestoreOfflineError && (
+      {isAdmin && firebaseConnected && firestoreOfflineError && (
         <div className="bg-[#FFF1EB] border-b border-[#FFD7C2]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-start sm:items-center gap-2.5 text-[#7C2D12]">
@@ -477,15 +481,14 @@ function SmartPickShell() {
         </div>
       )}
 
-      {/* Actionable banner if Firebase is connected but Firestore Rules haven't been published yet */}
-      {firebaseConnected && rulesPermissionError && (
+      {isAdmin && firebaseConnected && rulesPermissionError && (
         <div className="bg-[#FFF1EB] border-b border-[#FFD7C2]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-start sm:items-center gap-2.5 text-[#7C2D12]">
               <ShieldAlert className="w-4 h-4 text-[#E53E00] shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 <strong>Publish Firestore Security Rules</strong> on project{' '}
-                <code className="font-mono font-semibold">{activeProjectId || 'your project'}</code> to enable live deals &amp; saving. Previewing sample deals meanwhile.
+                <code className="font-mono font-semibold">{activeProjectId || 'your project'}</code> to enable live deals &amp; saving.
               </span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -628,6 +631,47 @@ function SmartPickShell() {
             firebaseConnected={firebaseConnected}
           />
         )}
+
+        {route === '/admin' && !isAdmin && (
+          <section className="max-w-lg mx-auto px-4 sm:px-6 py-12">
+            <div className="bg-white rounded-[16px] border border-[#EFE6DD] shadow-sm p-6 sm:p-8 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#FFF1EB] text-[#E53E00] flex items-center justify-center mx-auto">
+                <PlugZap className="w-6 h-6" />
+              </div>
+              {!firebaseConnected ? (
+                <>
+                  <h1 className="font-display text-xl font-bold text-[#1F1F1F]">
+                    Admin Firebase Setup
+                  </h1>
+                  <p className="text-sm text-[#6B625B] leading-relaxed">
+                    Firebase is not connected yet. Connect your Firebase project here to sign in as admin and publish live deals.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSetupOpen(true)}
+                    className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Connect Firebase
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h1 className="font-display text-xl font-bold text-[#1F1F1F]">Admin Sign In</h1>
+                  <p className="text-sm text-[#6B625B] leading-relaxed">
+                    Sign in with your authorized admin Google account to manage deals and banners.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Sign In as Admin
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
       </main>
 
       {/* Affiliate Disclosure Footer */}
@@ -651,15 +695,6 @@ function SmartPickShell() {
             >
               Saved
             </button>
-            {!firebaseConnected && (
-              <button
-                type="button"
-                onClick={() => setSetupOpen(true)}
-                className="text-[#E53E00] font-semibold hover:underline cursor-pointer"
-              >
-                Firebase Setup
-              </button>
-            )}
           </div>
         </div>
       </footer>
