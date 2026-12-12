@@ -1,0 +1,173 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'modernworld891@gmail.com';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'title',
+          'image',
+          'original_price',
+          'offer_price',
+          'discount_percent',
+          'temu_link',
+          'clicks',
+          'created_at'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'image',
+          'original_price',
+          'offer_price',
+          'discount_percent',
+          'temu_link',
+          'category',
+          'description',
+          'clicks',
+          'created_at'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.image is string && data.image.size() >= 5 && data.image.size() <= 1500
+        && (data.original_price is int || data.original_price is float) && data.original_price > 0 && data.original_price <= 1000000
+        && (data.offer_price is int || data.offer_price is float) && data.offer_price > 0 && data.offer_price <= data.original_price
+        && data.discount_percent is int && data.discount_percent >= 0 && data.discount_percent <= 100
+        && data.temu_link is string && data.temu_link.size() >= 10 && data.temu_link.size() <= 1500 && data.temu_link.matches('^https://.*')
+        && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.clicks is int && data.clicks >= 0
+        && data.created_at is timestamp;
+    }
+
+    function isClickIncrementAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['clicks'])
+        && incoming().clicks is int
+        && existing().clicks is int
+        && incoming().clicks == existing().clicks + 1;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'saved_products'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'photo', 'saved_products'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photo' in data) || (data.photo is string && data.photo.size() <= 1000))
+        && data.saved_products is list
+        && data.saved_products.size() <= 100
+        && (data.saved_products.size() == 0 || (data.saved_products[0] is string && data.saved_products[0].size() <= 128));
+    }
+
+    function isValidAppMeta(data) {
+      return data.keys().hasAll(['seeded', 'seeded_at'])
+        && data.keys().hasOnly(['seeded', 'seeded_at'])
+        && data.seeded is bool
+        && data.seeded_at is timestamp;
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['image', 'order', 'created_at'])
+        && data.keys().hasOnly(['image', 'title', 'subtitle', 'link_url', 'order', 'created_at'])
+        && data.image is string && data.image.size() >= 5 && data.image.size() <= 1500
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 200))
+        && (!('link_url' in data) || (data.link_url is string && data.link_url.size() <= 1500 && (data.link_url.size() == 0 || data.link_url.matches('^https://.*'))))
+        && data.order is int && data.order >= 0 && data.order <= 10000
+        && data.created_at is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().clicks == 0
+        && incoming().created_at == request.time;
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().created_at == existing().created_at
+        && (
+          isAdmin() ||
+          isClickIncrementAction()
+        );
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().email == request.auth.token.email;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['saved_products', 'name', 'photo']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(bannerId)
+        && isValidBanner(incoming())
+        && incoming().created_at == request.time;
+      allow update: if isAdmin()
+        && isValidId(bannerId)
+        && isValidBanner(incoming())
+        && incoming().created_at == existing().created_at;
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    match /app_meta/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidId(docId)
+        && isValidAppMeta(incoming())
+        && incoming().seeded_at == request.time;
+      allow delete: if false;
+    }
+  }
+}

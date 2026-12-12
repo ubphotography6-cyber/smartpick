@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A Temu affiliate deal product showcased on SmartPick.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Product display title"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500,
+          "description": "Product image URL or bundled asset path"
+        },
+        "original_price": {
+          "type": "number",
+          "description": "Original retail price before discount"
+        },
+        "offer_price": {
+          "type": "number",
+          "description": "Current discounted Temu offer price"
+        },
+        "discount_percent": {
+          "type": "integer",
+          "description": "Auto-calculated integer percentage off"
+        },
+        "temu_link": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "pattern": "^https://",
+          "description": "Verified HTTPS Temu affiliate URL"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Product category label"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional short product notes"
+        },
+        "clicks": {
+          "type": "integer",
+          "description": "Outbound Buy Now click counter"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": [
+        "title",
+        "image",
+        "original_price",
+        "offer_price",
+        "discount_percent",
+        "temu_link",
+        "clicks",
+        "created_at"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in shopper profile and bounded saved product IDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "photo": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "saved_products": {
+          "type": "array",
+          "description": "Bounded list of up to 100 saved product IDs"
+        }
+      },
+      "required": ["uid", "name", "email", "saved_products"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Horizontal promotional banner poster displayed in the auto-flipping home carousel.",
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "link_url": {
+          "type": "string",
+          "maxLength": 1500,
+          "pattern": "^https://"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["image", "order", "created_at"]
+    },
+    "AppMeta": {
+      "title": "AppMeta",
+      "description": "Sentinel metadata document tracking one-time sample seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "seeded_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "seeded_at"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable Temu affiliate product catalog; admin-only writes except atomic +1 click increments."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Publicly readable horizontal home banner posters; admin-only writes."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile containing PII and saved_products; strictly readable/writable by owner or admin."
+    },
+    "/app_meta/{docId}": {
+      "schema": { "$ref": "#/entities/AppMeta" },
+      "description": "Admin-only application metadata sentinel documents."
+    }
+  }
+}
