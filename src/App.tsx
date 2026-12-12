@@ -9,6 +9,7 @@ import { HeroBannerCarousel } from './components/HeroBannerCarousel';
 import { Navbar, type AppRoute } from './components/Navbar';
 import { ProductCard } from './components/ProductCard';
 import { ProductSkeletonGrid } from './components/ProductSkeleton';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { SavedPage } from './components/SavedPage';
 import {
   fetchBanners,
@@ -507,6 +508,8 @@ function SmartPickShell() {
           showToast('Firebase connected! Sign in with Google to continue.');
         }}
       />
+
+      <PWAInstallPrompt />
 
       {toastMsg && (
         <div

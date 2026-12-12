@@ -31,14 +31,14 @@ function isBlockedOrChallengeHtml(status: number, html: string): boolean {
 
 function parseNumericPrice(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val) && val > 0 && val < 100000) {
-    return Math.round(val * 100) / 100;
+    return Math.round(val * 1000) / 1000;
   }
   if (typeof val === 'string') {
     const cleaned = val.replace(/[^0-9.]/g, '');
     if (!cleaned) return null;
     const num = Number.parseFloat(cleaned);
     if (Number.isFinite(num) && num > 0 && num < 100000) {
-      return Math.round(num * 100) / 100;
+      return Math.round(num * 1000) / 1000;
     }
   }
   return null;
@@ -165,11 +165,11 @@ function extractProductMetadata(html: string): {
     const scriptText = scriptMatch[1] || '';
     if (!scriptText || scriptText.length > 500000) continue;
     const jsonPriceRegex =
-      /"(?:price|offer_price|sale_price|min_onsale_price|normal_price|market_price|retail_price|original_price|line_price|priceStr)"\s*:\s*"?\$?(\d{1,5}(?:\.\d{1,2})?)"?/gi;
+      /"(?:price|offer_price|sale_price|min_onsale_price|normal_price|market_price|retail_price|original_price|line_price|priceStr)"\s*:\s*"?(?:BHD|BD|\$)?\s*(\d{1,5}(?:\.\d{1,3})?)"?/gi;
     let match: RegExpExecArray | null;
     while ((match = jsonPriceRegex.exec(scriptText)) !== null) {
       const p = parseNumericPrice(match[1]);
-      if (p !== null && p >= 0.5) detectedPrices.push(p);
+      if (p !== null && p >= 0.1) detectedPrices.push(p);
     }
   }
 

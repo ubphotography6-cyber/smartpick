@@ -29,6 +29,7 @@ import { formatBytesCompact } from '../lib/imageOptimizer';
 import {
   AFFILIATE_CATEGORIES,
   calculateDiscountPercent,
+  formatBHD,
   normalizeCategorySlug,
   validateBannerInput,
   validateProductInput,
@@ -880,12 +881,12 @@ export function AdminPanel({
             )}
           </div>
 
-          {/* Prices + Auto Discount */}
+          {/* Prices + Auto Offer Badge */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="orig_price" className="block text-xs font-semibold text-[#4A443F]">
-                  Original Price ($) <span className="text-[#E53E00]">*</span>
+                  Original Price (BHD) <span className="text-[#E53E00]">*</span>
                 </label>
                 {autoFilledFields.original_price && (
                   <span className="text-[11px] font-medium text-[#E53E00]">Auto</span>
@@ -894,15 +895,15 @@ export function AdminPanel({
               <input
                 id="orig_price"
                 type="number"
-                step="0.01"
-                min="0.01"
+                step="0.001"
+                min="0.001"
                 required
                 value={originalPrice}
                 onChange={(e) => {
                   setOriginalPrice(e.target.value);
                   setAutoFilledFields((prev) => ({ ...prev, original_price: false }));
                 }}
-                placeholder="39.99"
+                placeholder="14.900"
                 className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono tabular-nums focus:outline-none focus:border-[#FF7A00] ${fieldHighlightClass('original_price')}`}
               />
             </div>
@@ -910,7 +911,7 @@ export function AdminPanel({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="offer_price" className="block text-xs font-semibold text-[#4A443F]">
-                  Offer Price ($) <span className="text-[#E53E00]">*</span>
+                  Offer Price (BHD) <span className="text-[#E53E00]">*</span>
                 </label>
                 {autoFilledFields.offer_price && (
                   <span className="text-[11px] font-medium text-[#E53E00]">Auto</span>
@@ -919,25 +920,27 @@ export function AdminPanel({
               <input
                 id="offer_price"
                 type="number"
-                step="0.01"
-                min="0.01"
+                step="0.001"
+                min="0.001"
                 required
                 value={offerPrice}
                 onChange={(e) => {
                   setOfferPrice(e.target.value);
                   setAutoFilledFields((prev) => ({ ...prev, offer_price: false }));
                 }}
-                placeholder="14.49"
+                placeholder="5.490"
                 className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono tabular-nums focus:outline-none focus:border-[#FF7A00] ${fieldHighlightClass('offer_price')}`}
               />
             </div>
           </div>
 
           {Number.isFinite(parsedOrig) && Number.isFinite(parsedOffer) && parsedOrig > 0 && (
-            <p className="text-xs font-medium text-[#6B625B]">
-              Calculated Discount:{' '}
-              <span className="font-mono font-bold text-[#E53E00] tabular-nums">-{previewDiscount}%</span>
-            </p>
+            <div className="flex items-center justify-between rounded-xl bg-[#FFF7F0] border border-[#FFE1C9] px-3.5 py-2.5">
+              <span className="text-xs font-medium text-[#6B625B]">Auto Offer Badge</span>
+              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-brand-gradient text-white text-xs font-bold font-mono tabular-nums shadow-sm">
+                {previewDiscount}% OFF
+              </span>
+            </div>
           )}
 
           {/* Category + Description */}
@@ -1021,13 +1024,15 @@ export function AdminPanel({
                     <h3 className="text-sm font-semibold text-[#1F1F1F] truncate">{item.title}</h3>
                     <div className="flex items-center gap-2.5 text-xs text-[#6B625B] flex-wrap">
                       <span className="font-mono font-bold text-[#E53E00] tabular-nums">
-                        ${item.offer_price.toFixed(2)}
+                        {formatBHD(item.offer_price)}
                       </span>
                       <span className="font-mono line-through text-[#8C827A] tabular-nums">
-                        ${item.original_price.toFixed(2)}
+                        {formatBHD(item.original_price)}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">-{item.discount_percent}%</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#FFF1EB] text-[#E53E00] font-bold font-mono tabular-nums">
+                        {calculateDiscountPercent(item.original_price, item.offer_price) || item.discount_percent}% OFF
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#1F1F1F]">
                         <MousePointerClick className="w-3.5 h-3.5 text-[#FF7A00]" />

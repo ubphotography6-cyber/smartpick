@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Heart, Package } from 'lucide-react';
-import { calculateDiscountPercent, getCategoryDisplayName, type Product } from '../types/deal';
+import { calculateDiscountPercent, formatBHD, getCategoryDisplayName, type Product } from '../types/deal';
 
 interface ProductCardProps {
   product: Product;
@@ -12,10 +12,8 @@ interface ProductCardProps {
 export function ProductCard({ product, isSaved, onToggleSave, onBuyClick }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
 
-  const discount =
-    product.discount_percent > 0
-      ? product.discount_percent
-      : calculateDiscountPercent(product.original_price, product.offer_price);
+  const computedDiscount = calculateDiscountPercent(product.original_price, product.offer_price);
+  const discount = computedDiscount > 0 ? computedDiscount : product.discount_percent;
 
   const hasValidHref = /^https:\/\//i.test(product.temu_link);
   const safeHref = hasValidHref ? product.temu_link : '#';
@@ -41,8 +39,8 @@ export function ProductCard({ product, isSaved, onToggleSave, onBuyClick }: Prod
         )}
 
         {discount > 0 && (
-          <span className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-sm text-[#E53E00] text-xs font-bold font-mono tabular-nums px-2 py-1 rounded-lg shadow-sm border border-[#FFE1D4]">
-            -{discount}%
+          <span className="absolute top-2.5 left-2.5 bg-brand-gradient text-white text-[11px] sm:text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg shadow-sm">
+            {discount}% OFF
           </span>
         )}
 
@@ -75,13 +73,13 @@ export function ProductCard({ product, isSaved, onToggleSave, onBuyClick }: Prod
         </div>
 
         <div className="space-y-2.5">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-base sm:text-lg font-bold text-[#E53E00] font-mono tabular-nums">
-              ${product.offer_price.toFixed(2)}
+          <div className="flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+            <span className="text-[15px] sm:text-lg font-bold text-[#E53E00] font-mono tabular-nums">
+              {formatBHD(product.offer_price)}
             </span>
             {product.original_price > product.offer_price && (
-              <span className="text-xs sm:text-sm text-[#8C827A] line-through font-mono tabular-nums">
-                ${product.original_price.toFixed(2)}
+              <span className="text-[11px] sm:text-sm text-[#8C827A] line-through font-mono tabular-nums">
+                {formatBHD(product.original_price)}
               </span>
             )}
           </div>

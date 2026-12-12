@@ -141,6 +141,11 @@ export function calculateDiscountPercent(originalPrice: number, offerPrice: numb
   return Math.max(0, Math.min(100, pct));
 }
 
+export function formatBHD(amount: number): string {
+  const safe = Number.isFinite(amount) && amount >= 0 ? amount : 0;
+  return `BHD ${safe.toFixed(3)}`;
+}
+
 export function validateProductInput(input: {
   title: string;
   image: string;
